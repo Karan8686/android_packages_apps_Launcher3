@@ -2480,7 +2480,7 @@ public class Launcher extends StatefulActivity<LauncherState>
                         (mHotseat == null || !mHotseat.isQsbView(view)) && op.evaluate(info, view));
 
         View qsbTarget = mHotseat == null ? null : mHotseat.getQsbForAppClose();
-        if (qsbTarget != null && qsbTarget.isAttachedToWindow() && qsbTarget.isShown()
+        if (qsbTarget != null && qsbTarget.isAttachedToWindow()
                 && qsbTarget.getTag() instanceof ItemInfo info && info.user.equals(user)
                 && preferredItem.test(info)) {
             return qsbTarget;
@@ -2509,7 +2509,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         if (mHotseat != null && android.os.Process.myUserHandle().equals(user)
                 && isSearchPackageForQsb(packageName)) {
             View qsb = mHotseat.getQsbForAppClose();
-            if (qsb != null && qsb.isAttachedToWindow() && qsb.isShown()) {
+            if (qsb != null && qsb.isAttachedToWindow()) {
                 return qsb;
             }
         }

@@ -362,6 +362,8 @@ public class FloatingIconView extends FrameLayout implements
                 && fbd.getDelegate() instanceof PreloadIconDelegate) {
             // Force the progress bar to display.
             drawable = btvIcon;
+        } else if (originalView != null && originalView.getId() == R.id.compact_search_bar_inner) {
+            drawable = originalView.getBackground();
         } else if (originalView instanceof ImageView) {
             drawable = ((ImageView) originalView).getDrawable();
         } else {
@@ -442,6 +444,9 @@ public class FloatingIconView extends FrameLayout implements
                 drawable = AdaptiveIconHelper.wrapToDirectIcon(drawable);
             }
         }
+        final boolean isCompactSearchPill =
+                mOriginalIcon != null && mOriginalIcon.getId() == R.id.compact_search_bar_inner;
+        mClipIconView.setCompactSearchPillSource(isCompactSearchPill ? mOriginalIcon : null);
         mClipIconView.setIcon(drawable, iconOffset, lp, mIsOpening, usingCustomShape, dp);
         if (mIsOpening) {
             mClipIconView.setForegroundAlpha(mAppOpenIconAlpha);

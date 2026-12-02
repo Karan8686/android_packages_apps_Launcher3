@@ -37,6 +37,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewGroup.MarginLayoutParams;
 import android.view.ViewOutlineProvider;
 
@@ -80,6 +81,8 @@ public class ClipIconView extends View implements ClipPathView {
     private float mSuperIconCornerRadius = 0f;
     private int mForegroundAlpha = 255;
     @Nullable private BubbleTextView mSuperIconSourceView;
+    private boolean mIsCompactSearchPill = false;
+    @Nullable private ViewGroup mCompactPillSourceView;
 
     private ValueAnimator mRevealAnimator;
 
@@ -115,6 +118,11 @@ public class ClipIconView extends View implements ClipPathView {
         mSuperIconSpanY = spanY;
         mSuperIconCornerRadius = cornerRadius;
         mSuperIconSourceView = sourceView;
+    }
+
+    public void setCompactSearchPillSource(@Nullable View sourceView) {
+        mIsCompactSearchPill = sourceView instanceof ViewGroup;
+        mCompactPillSourceView = sourceView instanceof ViewGroup vg ? vg : null;
     }
 
     /**
@@ -165,7 +173,8 @@ public class ClipIconView extends View implements ClipPathView {
 
         float minSize = Math.min(lp.width, lp.height);
         final float scale;
-        if (mIsMultiSpanSuperIcon && mOriginalWidth > 0 && mOriginalHeight > 0) {
+        if ((mIsMultiSpanSuperIcon || mIsCompactSearchPill)
+                && mOriginalWidth > 0 && mOriginalHeight > 0) {
             float scaleX = rect.width() / (float) mOriginalWidth;
             float scaleY = rect.height() / (float) mOriginalHeight;
             scale = Math.max(1f, Math.min(scaleX, scaleY));
@@ -208,13 +217,18 @@ public class ClipIconView extends View implements ClipPathView {
         float shapeRevealProgress = boundToRange(mapToRange(max(shapeProgressStart, progress),
                 shapeProgressStart, 1f, 0, toMax, LINEAR), 0, 1);
 
-        if (mIsMultiSpanSuperIcon) {
+        if (mIsMultiSpanSuperIcon || mIsCompactSearchPill) {
             mOutline.set(0, 0, Math.round(rect.width() / scale), Math.round(rect.height() / scale));
             float windowRadius = cornerRadius / scale;
-            float iconRadius = mSuperIconCornerRadius;
+            float iconRadius = mIsCompactSearchPill ? (mOriginalHeight / 2f) : mSuperIconCornerRadius;
             float iconMorphFraction = isOpening ? (1f - shapeRevealProgress) : shapeRevealProgress;
             mTaskCornerRadius = windowRadius + iconMorphFraction * (iconRadius - windowRadius);
-            if (mIsAdaptiveIcon) {
+            if (mIsCompactSearchPill) {
+                if (mBackground != null) {
+                    mBackground.setBounds(mOutline);
+                }
+                setForegroundAlpha(foregroundAlpha);
+            } else if (mIsAdaptiveIcon) {
                 updateMultiSpanSuperIconBounds();
                 setForegroundAlpha(foregroundAlpha);
             }
@@ -447,6 +461,27 @@ public class ClipIconView extends View implements ClipPathView {
                 }
             });
             setClipToOutline(true);
+        } else if (mIsCompactSearchPill) {
+            mIsFolderIcon = false;
+            mOriginalWidth = lp.width;
+            mOriginalHeight = lp.height;
+            mBackground = drawable;
+            mOutline.set(0, 0, lp.width, lp.height);
+            mTaskCornerRadius = lp.height / 2f;
+            if (mBackground != null) {
+                mBackground.setBounds(mOutline);
+            }
+            int left = mIsRtl
+                    ? dp.getDeviceProperties().getWidthPx() - lp.getMarginStart() - lp.width
+                    : lp.leftMargin;
+            layout(left, lp.topMargin, left + lp.width, lp.topMargin + lp.height);
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(mOutline, mTaskCornerRadius);
+                }
+            });
+            setClipToOutline(true);
         } else {
             mIsFolderIcon = false;
             setBackground(drawable);
@@ -494,6 +529,28 @@ public class ClipIconView extends View implements ClipPathView {
                     mSuperIconSourceView.drawSuperIconContentForFloatingView(canvas, contentBounds);
                 }
             }
+        } else if (mIsCompactSearchPill && mCompactPillSourceView != null) {
+            if (mForegroundAlpha > 0) {
+                int baseW = mOriginalWidth > 0 ? mOriginalWidth : mOutline.width();
+                int baseH = mOriginalHeight > 0 ? mOriginalHeight : mOutline.height();
+                float dx = mOutline.centerX() - baseW / 2f;
+                float dy = mOutline.centerY() - baseH / 2f;
+                int saveCount = mForegroundAlpha < 255
+                        ? canvas.saveLayerAlpha(mOutline.left, mOutline.top,
+                                mOutline.right, mOutline.bottom, mForegroundAlpha)
+                        : canvas.save();
+                canvas.translate(dx, dy);
+                for (int i = 0; i < mCompactPillSourceView.getChildCount(); i++) {
+                    View child = mCompactPillSourceView.getChildAt(i);
+                    if (child.getVisibility() == VISIBLE) {
+                        canvas.save();
+                        canvas.translate(child.getLeft(), child.getTop());
+                        child.draw(canvas);
+                        canvas.restore();
+                    }
+                }
+                canvas.restoreToCount(saveCount);
+            }
         } else if (mForeground != null) {
             mForeground.draw(canvas);
         }
@@ -527,6 +584,8 @@ public class ClipIconView extends View implements ClipPathView {
         mSuperIconCornerRadius = 0f;
         mForegroundAlpha = 255;
         mSuperIconSourceView = null;
+        mIsCompactSearchPill = false;
+        mCompactPillSourceView = null;
         mForeground = null;
         mBackground = null;
         mClipPath = null;
