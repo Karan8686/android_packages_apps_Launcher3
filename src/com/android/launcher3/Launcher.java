@@ -1174,8 +1174,9 @@ public class Launcher extends StatefulActivity<LauncherState>
             mWorkspace.setClipChildren(false);
         }
         // When multiple pages are visible or desktop devices, show persistent page indicator
-        mWorkspace.getPageIndicator().setShouldAutoHide((!state.hasFlag(FLAG_MULTI_PAGE) || state == EDIT_MODE)
-                && !shouldEnableMouseInteractionChanges(mWorkspace.getContext()));
+        mWorkspace.getPageIndicator().setShouldAutoHide(
+                !keepsPageIndicatorShown()
+                        && (!state.hasFlag(FLAG_MULTI_PAGE) || state == EDIT_MODE));
 
         mPrevLauncherState = mStateManager.getCurrentStableState();
         if (mPrevLauncherState != state && ALL_APPS.equals(state)
@@ -1388,8 +1389,7 @@ public class Launcher extends StatefulActivity<LauncherState>
         mDropTargetBar.setup(mDragController);
         mAllAppsController.setupViews(mScrimView, mAppsView);
 
-        mWorkspace.getPageIndicator().setShouldAutoHide(
-                !shouldEnableMouseInteractionChanges(mWorkspace.getContext()));
+        mWorkspace.getPageIndicator().setShouldAutoHide(!keepsPageIndicatorShown());
         mWorkspace.getPageIndicator().setPaintColor(Themes.getAttrBoolean(
                 this, R.attr.isWorkspaceDarkText) ? Color.BLACK : Color.WHITE);
 
@@ -1861,6 +1861,17 @@ public class Launcher extends StatefulActivity<LauncherState>
             mRightArrow.setAlpha(mWorkspace.getPageCount() == mWorkspace.getCurrentPage() + 1
                     ? DISABLED_ARROW_OPACITY : FULLY_OPAQUE);
         }
+    }
+
+    /**
+     * With a mouse, the page dots normally stay shown; sharing the Search pill spot they still
+     * hide once pages settle, so the Search pill comes back.
+     */
+    private boolean keepsPageIndicatorShown() {
+        if (mHotseat != null && mHotseat.isSearchPillPageIndicatorEnabled()) {
+            return false;
+        }
+        return shouldEnableMouseInteractionChanges(mWorkspace.getContext());
     }
 
     public LauncherAccessibilityDelegate getAccessibilityDelegate() {

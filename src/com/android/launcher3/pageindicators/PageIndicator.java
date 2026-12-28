@@ -15,6 +15,8 @@
  */
 package com.android.launcher3.pageindicators;
 
+import androidx.annotation.Nullable;
+
 /**
  * Base class for a page indicator.
  */
@@ -61,6 +63,20 @@ public interface PageIndicator {
      * Sets the paint color.
      */
     default void setPaintColor(int color) {
+        // No-op by default
+    }
+
+    /**
+     * How visible the indicator is right now, from 0 (hidden) to 1 (shown).
+     */
+    default float getReveal() {
+        return 0f;
+    }
+
+    /**
+     * Sets a listener to be called whenever {@link #getReveal()} may have changed.
+     */
+    default void setRevealListener(@Nullable Runnable listener) {
         // No-op by default
     }
 }
