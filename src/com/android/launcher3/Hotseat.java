@@ -104,13 +104,13 @@ public class Hotseat extends CellLayout implements Insettable {
     private Workspace<?> mWorkspace;
     private boolean mSendTouchToWorkspace;
     private final MultiValueAlpha mIconsAlphaChannels;
-    private final MultiValueAlpha mQsbAlphaChannels;
+    private MultiValueAlpha mQsbAlphaChannels;
 
     private @Nullable MultiProperty mQsbTranslationX;
 
     private final MultiPropertyFactory mIconsTranslationXFactory;
 
-    private final View mQsb;
+    private View mQsb;
     private final Rect mInsets = new Rect();
 
     private static final float BACKGROUND_ICON_PADDING_DP = 10f;
@@ -131,7 +131,13 @@ public class Hotseat extends CellLayout implements Insettable {
     private int mBlurDepth;
     private boolean mCrossWindowBlurEnabled;
     private final Consumer<Boolean> mCrossWindowBlurListener = this::onCrossWindowBlurEnabledChanged;
-    private final LauncherPrefChangeListener mPrefChangeListener = key -> updateBackgroundPreferences();
+    private final LauncherPrefChangeListener mPrefChangeListener = key -> {
+        if (LauncherPrefsExt.COMPACT_SEARCH_BAR.getSharedPrefKey().equals(key)) {
+            updateQsbIfNeeded();
+        } else {
+            updateBackgroundPreferences();
+        }
+    };
 
     public Hotseat(Context context) {
         this(context, null);
@@ -171,7 +177,53 @@ public class Hotseat extends CellLayout implements Insettable {
     }
 
     public boolean isCompactSearchBarEnabled() {
-        return LauncherPrefs.get(getContext()).get(LauncherPrefsExt.COMPACT_SEARCH_BAR);
+        return mQsb instanceof CompactSearchBar;
+    }
+
+    private void updateQsbIfNeeded() {
+        boolean wantCompact = LauncherPrefs.get(getContext())
+                .get(LauncherPrefsExt.COMPACT_SEARCH_BAR);
+        if (wantCompact == (mQsb instanceof CompactSearchBar)) {
+            return;
+        }
+        int index = indexOfChild(mQsb);
+        float[] savedAlpha = new float[ALPHA_CHANNEL_CHANNELS_COUNT];
+        if (mQsbAlphaChannels != null) {
+            for (int i = 0; i < ALPHA_CHANNEL_CHANNELS_COUNT; i++) {
+                savedAlpha[i] = mQsbAlphaChannels.get(i).getValue();
+            }
+        }
+        float savedTx = mQsbTranslationX != null ? mQsbTranslationX.getValue() : 0f;
+        int visibility = mQsb.getVisibility();
+
+        removeView(mQsb);
+        mQsb = createQsbView(getContext());
+        bindQsbTag(mQsb);
+        mQsb.setVisibility(visibility);
+        addView(mQsb, index >= 0 ? index : -1);
+
+        if (mQsb instanceof Reorderable qsbReorderable) {
+            mQsbTranslationX = qsbReorderable.getTranslateDelegate()
+                    .getTranslationX(MultiTranslateDelegate.INDEX_NAV_BAR_ANIM);
+            mQsbTranslationX.setValue(savedTx);
+        } else {
+            mQsbTranslationX = null;
+        }
+        mQsbAlphaChannels = new MultiValueAlpha(mQsb, ALPHA_CHANNEL_CHANNELS_COUNT);
+        mQsbAlphaChannels.setUpdateVisibility(true);
+        for (int i = 0; i < ALPHA_CHANNEL_CHANNELS_COUNT; i++) {
+            mQsbAlphaChannels.get(i).setValue(savedAlpha[i]);
+        }
+
+        View rootView = mActivity.getRootView();
+        if (rootView instanceof LauncherRootView launcherRootView) {
+            launcherRootView.dispatchInsets();
+        } else {
+            setInsets(mInsets);
+        }
+        mActivity.dispatchDeviceProfileChanged();
+        requestLayout();
+        invalidate();
     }
 
     private void bindQsbTag(View view) {
@@ -202,12 +254,14 @@ public class Hotseat extends CellLayout implements Insettable {
         CrossWindowBlurListeners.getInstance().addListener(
                 getContext().getMainExecutor(), mCrossWindowBlurListener);
         LauncherPrefs.get(getContext()).addListener(mPrefChangeListener,
+                LauncherPrefsExt.COMPACT_SEARCH_BAR,
                 LauncherPrefsExt.SHOW_HOTSEAT_BG,
                 LauncherPrefsExt.HOTSEAT_BLUR,
                 LauncherPrefsExt.HOTSEAT_SHAPE,
                 LauncherPrefsExt.HOTSEAT_OPACITY,
                 LauncherPrefsExt.LAUNCHER_BLUR_RADIUS_PCT);
         updateBackgroundPreferences();
+        updateQsbIfNeeded();
     }
 
     @Override
@@ -216,6 +270,7 @@ public class Hotseat extends CellLayout implements Insettable {
         mBlurSurface.release();
         CrossWindowBlurListeners.getInstance().removeListener(mCrossWindowBlurListener);
         LauncherPrefs.get(getContext()).removeListener(mPrefChangeListener,
+                LauncherPrefsExt.COMPACT_SEARCH_BAR,
                 LauncherPrefsExt.SHOW_HOTSEAT_BG,
                 LauncherPrefsExt.HOTSEAT_BLUR,
                 LauncherPrefsExt.HOTSEAT_SHAPE,

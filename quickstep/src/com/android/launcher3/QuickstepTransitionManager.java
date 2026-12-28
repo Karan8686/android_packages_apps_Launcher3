@@ -1590,6 +1590,9 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             }
         }
 
+        final boolean isQsbTarget = launcherView != null && mLauncher.getHotseat() != null
+                && mLauncher.getHotseat().isQsbView(launcherView);
+
         // Get floating view and target rect.
         boolean isInHotseat = false;
         if (launcherView instanceof LauncherAppWidgetHostView) {
@@ -1606,13 +1609,11 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     mLauncher.getTaskbarInteractor() == null
                             ? null
                             : mLauncher.getTaskbarInteractor().findMatchingAsyncView(launcherView),
-                    true /* hideOriginal */, targetRect, false /* isOpening */);
+                    !isQsbTarget /* hideOriginal */, targetRect, false /* isOpening */);
         } else {
             targetRect.set(getDefaultWindowTargetRect());
         }
 
-        final boolean isQsbTarget = launcherView != null && mLauncher.getHotseat() != null
-                && mLauncher.getHotseat().isQsbView(launcherView);
         boolean useTaskbarHotseatParams = mDeviceProfile.isTaskbarPresent && isInHotseat;
         RectFSpringAnim anim = isQsbTarget
                 ? new RectFSpringAnim(new RectFSpringAnim.QsbSpringConfig(

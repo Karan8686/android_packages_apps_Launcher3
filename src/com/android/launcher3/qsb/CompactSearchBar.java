@@ -143,26 +143,32 @@ public class CompactSearchBar extends FrameLayout
         CrossWindowBlurListeners.getInstance().addListener(
                 getContext().getMainExecutor(), mCrossWindowBlurListener);
         updateBlurPreferences();
+        setIcon();
         setUpBackground();
+        setUpClick();
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        super.onDetachedFromWindow();
         cancelSearchClick();
         ThemeManager.INSTANCE.get(mContext).removeChangeListener(mThemeChangeListener);
         LauncherPrefs.getPrefs(mContext).unregisterOnSharedPreferenceChangeListener(this);
         mBlurSurface.release();
+        mBlurDrawn = false;
         CrossWindowBlurListeners.getInstance().removeListener(mCrossWindowBlurListener);
         if (mInner != null) {
             mInner.setOnClickListener(null);
             mInner.setBackground(null);
         }
+        super.onDetachedFromWindow();
     }
 
     @Override
     public void onVisibilityAggregated(boolean isVisible) {
         super.onVisibilityAggregated(isVisible);
+        if (!isVisible) {
+            cancelSearchClick();
+        }
     }
 
     @Override
@@ -184,8 +190,27 @@ public class CompactSearchBar extends FrameLayout
         boolean blurDrawn = false;
         if (mBlurEnabled && mBlurSurface.isActive() && mInner.isShown()
                 && mInner.getWidth() > 0 && mInner.getHeight() > 0) {
-            blurDrawn = mBlurSurface.drawRect(canvas, mInner.getLeft(), mInner.getTop(),
-                    mInner.getRight(), mInner.getBottom(), getCornerRadius());
+            int left = mInner.getLeft();
+            int top = mInner.getTop();
+            int right = mInner.getRight();
+            int bottom = mInner.getBottom();
+            float cornerRadius = getCornerRadius();
+
+            float scaleX = mInner.getScaleX();
+            float scaleY = mInner.getScaleY();
+            if (scaleX != 1f || scaleY != 1f) {
+                float cx = (left + right) / 2f;
+                float cy = (top + bottom) / 2f;
+                float halfW = ((right - left) / 2f) * scaleX;
+                float halfH = ((bottom - top) / 2f) * scaleY;
+                left = Math.round(cx - halfW);
+                top = Math.round(cy - halfH);
+                right = Math.round(cx + halfW);
+                bottom = Math.round(cy + halfH);
+                cornerRadius = cornerRadius * Math.min(scaleX, scaleY);
+            }
+
+            blurDrawn = mBlurSurface.drawRect(canvas, left, top, right, bottom, cornerRadius);
         }
         if (mBlurDrawn != blurDrawn) {
             mBlurDrawn = blurDrawn;
@@ -297,34 +322,39 @@ public class CompactSearchBar extends FrameLayout
     }
 
     public void playLandingSquishAnimation() {
+        if (mIsLaunching || !isAttachedToWindow() || !isShown()) return;
         playSquishAnimation(true);
     }
 
     public void playSquishAnimation(boolean isLanding) {
-        if (mInner == null) return;
-        if (mSquishAnimator != null && mSquishAnimator.isRunning()) {
+        if (mInner == null || !ValueAnimator.areAnimatorsEnabled()) return;
+        if (mSquishAnimator != null) {
             mSquishAnimator.cancel();
         }
         mLandingSquish = isLanding;
 
-        float bounceX = isLanding ? (1f + 0.08f * LANDING_SQUISH_INTENSITY) : 1.08f;
-        float bounceY = isLanding ? (1f - 0.08f * LANDING_SQUISH_INTENSITY) : 0.92f;
-        float reboundX = isLanding ? (1f - 0.03f * LANDING_SQUISH_INTENSITY) : 0.97f;
-        float reboundY = isLanding ? (1f + 0.03f * LANDING_SQUISH_INTENSITY) : 1.03f;
+        mInner.setScaleX(1f);
+        mInner.setScaleY(1f);
+        if (mInner.getWidth() > 0 && mInner.getHeight() > 0) {
+            mInner.setPivotX(mInner.getWidth() / 2f);
+            mInner.setPivotY(mInner.getHeight() / 2f);
+        }
+
+        final float k = isLanding ? LANDING_SQUISH_INTENSITY : 1f;
 
         Keyframe kf0X = Keyframe.ofFloat(0f, 1f);
-        Keyframe kf1X = Keyframe.ofFloat(0.35f, bounceX);
+        Keyframe kf1X = Keyframe.ofFloat(120f / 400f, 1f + 0.066f * k);
         kf1X.setInterpolator(Interpolators.FAST_OUT_SLOW_IN);
-        Keyframe kf2X = Keyframe.ofFloat(0.70f, reboundX);
+        Keyframe kf2X = Keyframe.ofFloat(260f / 400f, 1f - 0.033f * k);
         kf2X.setInterpolator(Interpolators.FAST_OUT_SLOW_IN);
         Keyframe kf3X = Keyframe.ofFloat(1f, 1f);
         kf3X.setInterpolator(Interpolators.FAST_OUT_SLOW_IN);
         PropertyValuesHolder pvhX = PropertyValuesHolder.ofKeyframe(View.SCALE_X, kf0X, kf1X, kf2X, kf3X);
 
         Keyframe kf0Y = Keyframe.ofFloat(0f, 1f);
-        Keyframe kf1Y = Keyframe.ofFloat(0.35f, bounceY);
+        Keyframe kf1Y = Keyframe.ofFloat(120f / 400f, 1f - 0.055f * k);
         kf1Y.setInterpolator(Interpolators.FAST_OUT_SLOW_IN);
-        Keyframe kf2Y = Keyframe.ofFloat(0.70f, reboundY);
+        Keyframe kf2Y = Keyframe.ofFloat(260f / 400f, 1f + 0.033f * k);
         kf2Y.setInterpolator(Interpolators.FAST_OUT_SLOW_IN);
         Keyframe kf3Y = Keyframe.ofFloat(1f, 1f);
         kf3Y.setInterpolator(Interpolators.FAST_OUT_SLOW_IN);
@@ -332,23 +362,42 @@ public class CompactSearchBar extends FrameLayout
 
         mSquishAnimator = ObjectAnimator.ofPropertyValuesHolder(mInner, pvhX, pvhY);
         mSquishAnimator.setDuration(SQUISH_DURATION_MS);
+        mSquishAnimator.setInterpolator(Interpolators.LINEAR);
+        mSquishAnimator.addUpdateListener(anim -> invalidate());
         mSquishAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (mInner != null) {
-                    mInner.setScaleX(1f);
-                    mInner.setScaleY(1f);
-                }
-                mSquishAnimator = null;
-                mLandingSquish = false;
+                resetSquishState();
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                resetSquishState();
             }
         });
         mSquishAnimator.start();
     }
 
+    private void resetSquishState() {
+        if (mInner != null) {
+            mInner.setScaleX(1f);
+            mInner.setScaleY(1f);
+        }
+        mSquishAnimator = null;
+        mLandingSquish = false;
+        invalidate();
+    }
+
     private void cancelSearchClick() {
         removeCallbacks(mLaunchRunnable);
         removeCallbacks(mResetLaunchingRunnable);
+        if (mSquishAnimator != null) {
+            mSquishAnimator.cancel();
+        } else if (mInner != null) {
+            mInner.setScaleX(1f);
+            mInner.setScaleY(1f);
+        }
+        mLandingSquish = false;
         mIsLaunching = false;
     }
 
@@ -363,6 +412,11 @@ public class CompactSearchBar extends FrameLayout
     private void launchAction() {
         if (mIsLaunching) return;
         mIsLaunching = true;
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            launchActionInternal();
+            postDelayed(mResetLaunchingRunnable, 300L);
+            return;
+        }
         playSquishAnimation(false);
         postDelayed(mLaunchRunnable, ACTION_LAUNCH_DELAY_MS);
         postDelayed(mResetLaunchingRunnable, 1000L);
